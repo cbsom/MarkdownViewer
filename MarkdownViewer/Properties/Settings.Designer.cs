@@ -49,7 +49,7 @@ namespace MarkdownViewer.Properties {
         
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("http://nextstepwebs.github.io/simplemde-markdown-editor/markdown-guide")]
+        [global::System.Configuration.DefaultSettingValueAttribute("https://www.markdownguide.org/basic-syntax/")]
         public string MarkDownGuideURL {
             get {
                 return ((string)(this["MarkDownGuideURL"]));

@@ -1,3 +1,8 @@
-git pull && FOR %%a in (*.sln) DO "D:\Program Files (x86)\Microsoft Visual Studio\2019\Community\MSBuild\Current\Bin\MSBuild.exe" %%a  /p:Configuration=Release
+@echo off
+setlocal
 
+dotnet restore MarkdownViewer.sln || exit /b 1
+call npm --prefix MarkdownViewer\Web ci || exit /b 1
+dotnet build MarkdownViewer.sln --configuration Release --no-restore --nologo || exit /b 1
+dotnet test --solution MarkdownViewer.sln --configuration Release --no-build --no-restore --nologo || exit /b 1
 

@@ -1,0 +1,568 @@
+import { basicSetup } from "codemirror";
+import { markdown } from "@codemirror/lang-markdown";
+import { EditorSelection, EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import {
+  Bold,
+  Braces,
+  Code2,
+  Columns2,
+  Eye,
+  FileCode2,
+  FileText,
+  FolderOpen,
+  Heading,
+  HelpCircle,
+  Image,
+  Italic,
+  Link2,
+  List,
+  ListOrdered,
+  Pencil,
+  Printer,
+  Save,
+  Search,
+  Settings,
+  Strikethrough,
+  Quote,
+  X,
+  createIcons
+} from "lucide";
+import "./styles.css";
+
+type ViewMode = "preview" | "edit";
+type AlertType = "info" | "success" | "warning";
+
+interface DocumentState {
+  DocumentId: string;
+  MarkdownFileName: string;
+  MarkdownText: string;
+}
+
+interface HostController extends Omit<DocumentState, "MarkdownText"> {
+  MarkdownText: string;
+  RefreshState(): Promise<void>;
+  GetFormatted(markdown: string): Promise<string>;
+  SaveMarkdown(): Promise<boolean>;
+  SaveHtml(html: string): Promise<void>;
+  SaveAsMarkdown(): Promise<boolean>;
+  OpenMarkdown(): Promise<void>;
+  ShowDevTools(): Promise<void>;
+  ShowGuide(): Promise<void>;
+  PrintToPdf(): Promise<void>;
+  SetBrowserState(state: number): Promise<void>;
+  ToggleFind(): Promise<void>;
+  ReloadMarkdown(): Promise<void>;
+  DoKeyUp(keyCode: number, control: boolean, shift: boolean, alt: boolean, selectedText: string): Promise<void>;
+  Version(): Promise<string>;
+}
+
+interface BridgeResponse {
+  Id: string;
+  Ok: boolean;
+  Result?: string;
+  Error?: string;
+}
+
+declare global {
+  interface Window {
+    markdownViewer: MarkdownViewer;
+    chrome: {
+      webview: {
+        postMessage(message: unknown): void;
+        addEventListener(type: "message", listener: (event: MessageEvent<BridgeResponse>) => void): void;
+      };
+    };
+  }
+}
+
+const pendingRequests = new Map<string, { resolve: (value: string) => void; reject: (reason: Error) => void }>();
+window.chrome.webview.addEventListener("message", event => {
+  const response = event.data;
+  const request = pendingRequests.get(response.Id);
+  if (!request) return;
+  pendingRequests.delete(response.Id);
+  if (response.Ok) request.resolve(response.Result ?? "");
+  else request.reject(new Error(response.Error ?? "The native request failed."));
+});
+
+const request = (command: string, argument = "") => new Promise<string>((resolve, reject) => {
+  const id = crypto.randomUUID();
+  pendingRequests.set(id, { resolve, reject });
+  window.chrome.webview.postMessage({ Id: id, Command: command, Argument: argument });
+});
+const execute = async <T>(command: string, argument = ""): Promise<T> =>
+  JSON.parse(await request(command, argument)) as T;
+let documentState: DocumentState = { DocumentId: "", MarkdownFileName: "", MarkdownText: "" };
+const hostController: HostController = {
+  get DocumentId() { return documentState.DocumentId; },
+  get MarkdownFileName() { return documentState.MarkdownFileName; },
+  get MarkdownText() { return documentState.MarkdownText; },
+  set MarkdownText(value: string) {
+    documentState.MarkdownText = value;
+    void execute<boolean>("set-text", value);
+  },
+  RefreshState: async () => {
+    documentState = JSON.parse(await request("get-state")) as DocumentState;
+  },
+  GetFormatted: markdown => execute<string>("render-markdown", markdown),
+  SaveMarkdown: () => execute<boolean>("save-markdown"),
+  SaveHtml: async html => { await execute<boolean>("save-html", html); },
+  SaveAsMarkdown: () => execute<boolean>("save-as-markdown"),
+  OpenMarkdown: async () => { await execute<boolean>("open-markdown"); },
+  ShowDevTools: async () => { await execute<boolean>("show-dev-tools"); },
+  ShowGuide: async () => { await execute<boolean>("show-guide"); },
+  PrintToPdf: async () => { await execute<boolean>("print-to-pdf"); },
+  SetBrowserState: async state => { await execute<boolean>("set-state", String(state)); },
+  ToggleFind: async () => { await execute<boolean>("toggle-find"); },
+  ReloadMarkdown: async () => { await execute<boolean>("reload-markdown"); },
+  DoKeyUp: async (keyCode, control, shift, alt, selectedText) => {
+    await execute<boolean>("key-up", JSON.stringify({ KeyCode: keyCode, Control: control, Shift: shift, Alt: alt, SelectedText: selectedText }));
+  },
+  Version: () => execute<string>("version")
+};
+
+const icons = {
+  Bold,
+  Braces,
+  Code2,
+  Columns2,
+  Eye,
+  FileCode2,
+  FileText,
+  FolderOpen,
+  Heading,
+  HelpCircle,
+  Image,
+  Italic,
+  Link2,
+  List,
+  ListOrdered,
+  Pencil,
+  Printer,
+  Save,
+  Search,
+  Settings,
+  Strikethrough,
+  Quote,
+  X
+};
+
+class MarkdownViewer {
+  private mode: ViewMode = "preview";
+  private editor?: EditorView;
+  private editorState?: EditorState;
+  private documentPath = "";
+  private showingSideBySide = false;
+
+  public constructor() {
+    this.bindShellEvents();
+    void this.initialize();
+  }
+
+  public async initialize(): Promise<void> {
+    await hostController.RefreshState();
+    const fileName = hostController.MarkdownFileName;
+    const path = hostController.DocumentId;
+    document.title = fileName ? `${fileName} - Markdown Viewer` : "Markdown Viewer";
+    this.setText("h4MdPath", fileName);
+
+    if (path !== this.documentPath) {
+      this.documentPath = path;
+      this.editorState = undefined;
+      this.showingSideBySide = false;
+    }
+
+    if (fileName) {
+      await this.showFormatted();
+    } else {
+      this.showWelcome();
+    }
+  }
+
+  public async editMarkdown(): Promise<void> {
+    if (!hostController.MarkdownFileName || this.mode === "edit") {
+      return;
+    }
+
+    this.mode = "edit";
+    await hostController.SetBrowserState(1);
+    this.updateModeButtons();
+    await this.renderEditor();
+  }
+
+  public async showFormatted(): Promise<void> {
+    if (this.editor) {
+      hostController.MarkdownText = this.editor.state.doc.toString();
+      this.editorState = this.editor.state;
+      this.editor.destroy();
+      this.editor = undefined;
+    }
+
+    this.mode = "preview";
+    await hostController.SetBrowserState(0);
+    this.updateModeButtons();
+    const content = this.requireElement("divContent");
+    content.className = "preview-surface";
+    this.setDocumentHtml(content, await hostController.GetFormatted(hostController.MarkdownText));
+    document.body.classList.remove("editing", "side-by-side");
+  }
+
+  public async showSideBySide(show = !this.showingSideBySide): Promise<void> {
+    this.showingSideBySide = show;
+    if (this.mode !== "edit") {
+      await this.editMarkdown();
+    }
+    document.body.classList.toggle("side-by-side", this.showingSideBySide);
+    await this.renderSidePreview();
+  }
+
+  public openFile(): void {
+    void hostController.OpenMarkdown();
+  }
+
+  public async saveChanges(): Promise<void> {
+    if (this.editor) {
+      hostController.MarkdownText = this.editor.state.doc.toString();
+    }
+
+    if (await hostController.SaveMarkdown()) {
+      this.showAlert("The file has been successfully saved.", "success", 2);
+    } else {
+      this.showAlert("The file could not be saved at this time.", "warning");
+    }
+  }
+
+  public async saveAsHtml(): Promise<void> {
+    const exportDocument = new DOMParser().parseFromString(
+      await hostController.GetFormatted(hostController.MarkdownText),
+      "text/html");
+    const resources: Array<{ Token: string; Source: string }> = [];
+    exportDocument.querySelectorAll<HTMLElement>("a[href], img[src]").forEach(element => {
+      const attribute = element instanceof HTMLImageElement ? "src" : "href";
+      const source = element.getAttribute(attribute);
+      if (source && !/^(?:[a-z][a-z\d+.-]*:|#|\/\/)/i.test(source)) {
+        const token = `__MARKDOWN_VIEWER_RESOURCE_${crypto.randomUUID()}__`;
+        resources.push({ Token: token, Source: source });
+        element.setAttribute(attribute, token);
+      }
+    });
+    const styles = `:root{color-scheme:light;font-family:Aptos,Segoe UI,sans-serif;color:#1b211e;background:#fff}body{margin:0}main{max-width:900px;margin:0 auto;padding:36px}img{max-width:100%;height:auto}pre{overflow:auto;padding:16px;background:#f0f3f0;border-left:3px solid #176b4f}code{font-family:Cascadia Mono,Consolas,monospace}table{border-collapse:collapse;width:100%}th,td{padding:8px 10px;border:1px solid #d8ded9;text-align:left}th{background:#edf2ee}blockquote{margin-left:0;padding:8px 18px;border-left:4px solid #d0a34a;background:#fff9e9}`;
+    const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${this.escapeHtml(hostController.MarkdownFileName)}</title><style>${styles}</style></head><body><main>${exportDocument.body.innerHTML}</main></body></html>`;
+    await hostController.SaveHtml(JSON.stringify({ Html: html, Resources: resources }));
+  }
+
+  public saveAsMarkdown(): void {
+    void hostController.SaveAsMarkdown();
+  }
+
+  public printToPdf(): void {
+    void hostController.PrintToPdf();
+  }
+
+  public showDevTools(): void {
+    void hostController.ShowDevTools();
+  }
+
+  public showGuide(): void {
+    void hostController.ShowGuide();
+  }
+
+  public find(): void {
+    void hostController.ToggleFind();
+  }
+
+  public doKeyUp(event: KeyboardEvent): void {
+    window.setTimeout(() => {
+      void hostController.DoKeyUp(event.keyCode, event.ctrlKey, event.shiftKey, event.altKey,
+        window.getSelection()?.toString() ?? "");
+    }, 5);
+  }
+
+  public version(): Promise<string> {
+    return hostController.Version();
+  }
+
+  public fileWasChanged(): void {
+    const dialog = this.requireElement<HTMLDialogElement>("fileChangedDialog");
+    if (!dialog.open) {
+      dialog.showModal();
+    }
+  }
+
+  public fileWasDeleted(): void {
+    this.showAlert("The Markdown file has been deleted.", "warning");
+  }
+
+  public showAlert(message: string, type: AlertType = "info", selfCloseSeconds = 0): void {
+    const dialog = this.requireElement<HTMLDialogElement>("divAlert");
+    const messageElement = this.requireElement("divAlertMessage");
+    messageElement.textContent = message;
+    dialog.dataset.type = type;
+    if (!dialog.open) {
+      dialog.showModal();
+    }
+    if (selfCloseSeconds > 0) {
+      window.setTimeout(() => dialog.close(), selfCloseSeconds * 1000);
+    }
+  }
+
+  private bindShellEvents(): void {
+    this.onClick("btnShowFormatted", () => { void this.showFormatted(); });
+    this.onClick("btnEditMarkdown", () => { void this.editMarkdown(); });
+    this.onClick("btnOpenMarkdown", () => { void this.openFile(); });
+    this.onClick("btnWelcomeOpen", () => { void this.openFile(); });
+    this.onClick("btnSaveAsHtml", () => { void this.saveAsHtml(); });
+    this.onClick("btnSaveAsMarkdown", () => { void this.saveAsMarkdown(); });
+    this.onClick("btnSaveAsPDF", () => { void this.printToPdf(); });
+    this.onClick("btnShowDevTools", () => { void this.showDevTools(); });
+    this.onClick("btnAbout", () => { void this.showAbout(); });
+    this.onClick("btnFind", () => { void this.find(); });
+    this.onClick("btnReloadFile", () => { void hostController.ReloadMarkdown(); });
+    document.body.addEventListener("keydown", event => {
+      if (event.ctrlKey && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        event.stopPropagation();
+        this.doKeyUp(event);
+      }
+    }, { capture: true });
+    document.body.addEventListener("keyup", event => {
+      if (!(event.ctrlKey && event.key.toLowerCase() === "s")) {
+        this.doKeyUp(event);
+      }
+    });
+    document.body.addEventListener("click", event => {
+      const target = (event.target as Element).closest<HTMLElement>("[data-editor-action]");
+      if (target) {
+        this.applyEditorAction(target.dataset.editorAction ?? "");
+      }
+    });
+    this.renderIcons();
+  }
+
+  private async renderEditor(): Promise<void> {
+    const content = this.requireElement("divContent");
+    content.className = "editor-surface";
+    content.innerHTML = this.editorMarkup();
+    document.body.classList.add("editing");
+    document.body.classList.toggle("side-by-side", this.showingSideBySide);
+
+    const editorParent = this.requireElement("editorPane");
+    const state = this.editorState && this.documentPath === hostController.DocumentId
+      ? this.editorState
+      : EditorState.create({
+          doc: hostController.MarkdownText,
+          extensions: [
+            basicSetup,
+            markdown(),
+            EditorView.lineWrapping,
+            EditorView.updateListener.of(update => {
+              if (update.docChanged) {
+                hostController.MarkdownText = update.state.doc.toString();
+                void this.renderSidePreview();
+              }
+            })
+          ]
+        });
+
+    this.editor = new EditorView({ state, parent: editorParent });
+    this.editor.focus();
+    await this.renderSidePreview();
+    this.renderIcons();
+  }
+
+  private async renderSidePreview(): Promise<void> {
+    const preview = document.querySelector<HTMLElement>("#sidePreview");
+    if (preview) {
+      this.setDocumentHtml(preview, await hostController.GetFormatted(hostController.MarkdownText));
+    }
+  }
+
+  private applyEditorAction(action: string): void {
+    if (!this.editor) {
+      return;
+    }
+
+    const actions: Record<string, [string, string]> = {
+      bold: ["**", "**"],
+      italic: ["*", "*"],
+      strike: ["~~", "~~"],
+      code: ["`", "`"],
+      link: ["[", "](https://example.com)"],
+      image: ["![", "](image.png)"]
+    };
+    const selected = actions[action];
+    if (selected) {
+      this.wrapSelection(selected[0], selected[1]);
+      return;
+    }
+
+    const prefix: Record<string, string> = {
+      heading: "## ",
+      quote: "> ",
+      list: "- ",
+      orderedList: "1. "
+    };
+    if (prefix[action]) {
+      this.prefixLines(prefix[action]);
+      return;
+    }
+
+    if (action === "table") {
+      this.insertText("| Column 1 | Column 2 |\n| --- | --- |\n| Value | Value |\n");
+    } else if (action === "side-by-side") {
+      void this.showSideBySide();
+    } else if (action === "save") {
+      void this.saveChanges();
+    } else if (action === "guide") {
+      this.showGuide();
+    }
+  }
+
+  private wrapSelection(before: string, after: string): void {
+    const editor = this.editor;
+    if (!editor) return;
+    const { from, to } = editor.state.selection.main;
+    editor.dispatch({
+      changes: { from, to, insert: before + editor.state.sliceDoc(from, to) + after },
+      selection: EditorSelection.range(from + before.length, to + before.length)
+    });
+    editor.focus();
+  }
+
+  private prefixLines(prefix: string): void {
+    const editor = this.editor;
+    if (!editor) return;
+    const { from, to } = editor.state.selection.main;
+    const lineStart = editor.state.doc.lineAt(from).from;
+    const lineEnd = editor.state.doc.lineAt(to).to;
+    const text = editor.state.sliceDoc(lineStart, lineEnd)
+      .split("\n")
+      .map(line => prefix + line)
+      .join("\n");
+    editor.dispatch({ changes: { from: lineStart, to: lineEnd, insert: text } });
+    editor.focus();
+  }
+
+  private insertText(text: string): void {
+    const editor = this.editor;
+    if (!editor) return;
+    const { from, to } = editor.state.selection.main;
+    editor.dispatch({ changes: { from, to, insert: text }, selection: { anchor: from + text.length } });
+    editor.focus();
+  }
+
+  private setDocumentHtml(container: HTMLElement, html: string): void {
+    container.innerHTML = html;
+    const documentOrigin = "https://markdown-document.local/";
+    container.querySelectorAll<HTMLElement>("a[href], img[src]").forEach(element => {
+      const attribute = element instanceof HTMLImageElement ? "src" : "href";
+      const value = element.getAttribute(attribute);
+      if (value && !/^(?:[a-z][a-z\d+.-]*:|#|\/\/)/i.test(value)) {
+        element.setAttribute(attribute, new URL(value, documentOrigin).href);
+      }
+    });
+  }
+
+  private showWelcome(): void {
+    this.mode = "preview";
+    this.updateModeButtons();
+    const content = this.requireElement("divContent");
+    content.className = "welcome-surface";
+    content.innerHTML = `
+      <section class="welcome">
+        <img class="welcome-logo" src="images/Icon.png" alt="" />
+        <p class="eyebrow">Local Markdown workspace</p>
+        <h1>Markdown Viewer</h1>
+        <p class="welcome-copy">Open a Markdown file to preview it, edit the source, and export a clean document.</p>
+        <button id="welcomeOpenButton" class="primary-command" type="button" data-open-file>
+          <i data-lucide="folder-open" aria-hidden="true"></i>
+          Open Markdown File
+        </button>
+      </section>`;
+    content.querySelector("[data-open-file]")?.addEventListener("click", () => this.openFile());
+    this.renderIcons();
+  }
+
+  private async showAbout(): Promise<void> {
+    this.showAlert(`Markdown Viewer ${await hostController.Version()}\nPreview and edit local Markdown files.`, "info");
+  }
+
+  private updateModeButtons(): void {
+    const preview = this.requireElement<HTMLButtonElement>("btnShowFormatted");
+    const edit = this.requireElement<HTMLButtonElement>("btnEditMarkdown");
+    preview.classList.toggle("active", this.mode === "preview");
+    preview.setAttribute("aria-pressed", String(this.mode === "preview"));
+    edit.classList.toggle("active", this.mode === "edit");
+    edit.setAttribute("aria-pressed", String(this.mode === "edit"));
+    edit.disabled = !hostController.MarkdownFileName;
+  }
+
+  private editorMarkup(): string {
+    return `
+      <section class="editor-workspace" aria-label="Markdown editor">
+        <div class="editor-toolbar" aria-label="Markdown formatting">
+          ${this.editorButton("save", "save", "Save changes")}
+          <span class="toolbar-divider" aria-hidden="true"></span>
+          ${this.editorButton("bold", "bold", "Bold")}
+          ${this.editorButton("italic", "italic", "Italic")}
+          ${this.editorButton("strike", "strikethrough", "Strikethrough")}
+          ${this.editorButton("heading", "heading", "Heading")}
+          <span class="toolbar-divider" aria-hidden="true"></span>
+          ${this.editorButton("quote", "quote", "Quote")}
+          ${this.editorButton("list", "list", "Bulleted list")}
+          ${this.editorButton("orderedList", "list-ordered", "Numbered list")}
+          ${this.editorButton("code", "code-2", "Inline code")}
+          ${this.editorButton("link", "link-2", "Link")}
+          ${this.editorButton("image", "image", "Image")}
+          ${this.editorButton("table", "braces", "Table")}
+          <span class="toolbar-spacer"></span>
+          ${this.editorButton("side-by-side", "columns-2", "Toggle side-by-side preview")}
+          ${this.editorButton("guide", "help-circle", "Markdown guide")}
+        </div>
+        <div class="editor-layout">
+          <div id="editorPane" class="editor-pane"></div>
+          <article id="sidePreview" class="side-preview" aria-label="Formatted preview"></article>
+        </div>
+      </section>`;
+  }
+
+  private editorButton(action: string, icon: string, label: string): string {
+    return `<button class="icon-button" type="button" data-editor-action="${action}" title="${label}" aria-label="${label}"><i data-lucide="${icon}" aria-hidden="true"></i></button>`;
+  }
+
+  private renderIcons(): void {
+    createIcons({ icons });
+  }
+
+  private onClick(id: string, callback: () => void): void {
+    document.getElementById(id)?.addEventListener("click", callback);
+  }
+
+  private requireElement<T extends HTMLElement = HTMLElement>(id: string): T {
+    const element = document.getElementById(id);
+    if (!element) throw new Error(`Missing required element #${id}`);
+    return element as T;
+  }
+
+  private setText(id: string, text: string): void {
+    this.requireElement(id).textContent = text;
+  }
+
+  private escapeHtml(value: string): string {
+    return value.replace(/[&<>\"']/g, character => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      "\"": "&quot;",
+      "'": "&#39;"
+    })[character] ?? character);
+  }
+}
+
+window.markdownViewer = new MarkdownViewer();
+
+const showDialogAlert = (message: string, type: AlertType = "info", selfCloseSeconds = 0) => {
+  window.markdownViewer.showAlert(message, type, selfCloseSeconds);
+};
+(window as unknown as { alert: typeof showDialogAlert }).alert = showDialogAlert;

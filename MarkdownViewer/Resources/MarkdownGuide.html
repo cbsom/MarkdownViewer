@@ -1,87 +1,58 @@
 ﻿<!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
-    <meta charset="utf-8">
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Markdown Guide</title>
-    <meta name="description" content="A simple guide to writing Markdown.">
-    <link rel="stylesheet" href="styles/bootstrap.min.css">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-
+    <meta name="description" content="A concise guide to writing Markdown in Markdown Viewer." />
     <style>
-        h4 {
-            margin-top: 20px;
-            margin-bottom: 5px;
-        }
-
-            h4 small {
-                font-style: italic;
-            }
-
-        pre {
-            overflow: auto;
-            word-wrap: normal;
-            white-space: pre;
-        }
-
-        footer {
-            margin: 20px 0 30px;
-            font-size: 80%;
-            color: #999;
-            text-align: center;
-        }
+        :root { color-scheme: light; font-family: "Aptos", "Segoe UI", sans-serif; color: #1b211e; background: #f3f5f1; }
+        * { box-sizing: border-box; }
+        body { margin: 0; }
+        main { max-inline-size: 760px; margin: 0 auto; padding: 36px 24px 60px; }
+        h1 { margin-block: 0 24px; font-size: 2rem; letter-spacing: 0; text-align: center; }
+        h2 { margin-block: 24px 8px; font-size: 1rem; }
+        pre { overflow: auto; margin: 0; padding: 14px 16px; color: #24302a; background: #fff; border: 1px solid #d8ded9; border-inline-start: 4px solid #176b4f; border-radius: 6px; white-space: pre; }
+        code { font-family: "Cascadia Mono", Consolas, monospace; }
+        a { color: #0b6b9d; }
+        footer { margin-block-start: 28px; color: #68726c; font-size: 0.9rem; text-align: center; }
     </style>
-    <style type="text/css"></style>
 </head>
-<body class=" hasGoogleVoiceExt">
-    <div class="container-fluid">
-        <div class="row" style="max-width:500px; margin:auto;">
-            <div class="col-xs-12">
-                <h1 style="text-align:center;">Markdown Guide</h1>
-                <h4>Emphasis</h4>
-<pre>**<strong>bold</strong>**
-*<em>italics</em>*
-~~<strike>strikethrough</strike>~~</pre>
-                <h4>Headers</h4>
-<pre># Big header
-## Medium header
-### Small header
-#### Tiny header</pre>
-                <h4>Lists</h4>
-<pre>* Generic list item
-* Generic list item
-* Generic list item
-1. Numbered list item
-2. Numbered list item
-3. Numbered list item</pre>
-                <h4>Links</h4>
-<pre>[Text to display](http://www.example.com)</pre>
-                <h4>Quotes</h4>
-<pre>&gt; This is a quote.
-&gt; It can span multiple lines!</pre>
-                <h4>Images &nbsp; <small>Need to upload an image? <a href="http://imgur.com/" target="_blank">Imgur</a> has a great interface.</small></h4>
-<pre>![](http://www.example.com/image.jpg)</pre>
-                <h4>Tables</h4>
-<pre>| Column 1 | Column 2 | Column 3 |
-| -------- | -------- | -------- |
-| John     | Doe      | Male     |
-| Mary     | Smith    | Female   |
-<em>Or without aligning the columns...</em>
-| Column 1 | Column 2 | Column 3 |
-| -------- | -------- | -------- |
-| John | Doe | Male |
-| Mary | Smith | Female |
-</pre>
-                <h4>Displaying code</h4>
-<pre>`var example = "hello!";`
-<em>Or spanning multiple lines...</em>
-```
-var example = "hello!";
-alert(example);
-```</pre>
-                <footer>Provided for use with <a href="http://nextstepwebs.github.io/simplemde-markdown-editor" target="_blank">SimpleMDE</a></footer>
-            </div>
-        </div>
-    </div>
+<body>
+    <main>
+        <h1>Markdown Guide</h1>
+        <h2>Emphasis</h2>
+        <pre><code>**bold**
+*italics*
+~~strikethrough~~</code></pre>
+        <h2>Headings</h2>
+        <pre><code># Main heading
+## Section heading
+### Subheading
+#### Detail heading</code></pre>
+        <h2>Lists</h2>
+        <pre><code>- Unordered item
+- Another item
+1. First item
+2. Second item</code></pre>
+        <h2>Links</h2>
+        <pre><code>[Text to display](https://example.com)</code></pre>
+        <h2>Quotes</h2>
+        <pre><code>&gt; This is a quote.
+&gt; It can span multiple lines.</code></pre>
+        <h2>Images</h2>
+        <pre><code>![Description](image.png)</code></pre>
+        <h2>Tables</h2>
+        <pre><code>| Column 1 | Column 2 |
+| --- | --- |
+| John | Doe |</code></pre>
+        <h2>Code</h2>
+        <pre><code>`inline code`
+
+```csharp
+Console.WriteLine("Hello");
+```</code></pre>
+        <footer>For more syntax, see <a href="https://www.markdownguide.org/basic-syntax/" target="_blank" rel="noreferrer">The Markdown Guide</a>.</footer>
+    </main>
 </body>
 </html>

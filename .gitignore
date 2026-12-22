@@ -7,3 +7,7 @@ workspace.xml
 .vscode/
 .vs
 packages/
+MarkdownViewer/Web/node_modules/
+MarkdownViewer/Resources/dist/
+.github/upgrades/
+artifacts/

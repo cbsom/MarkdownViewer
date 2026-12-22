@@ -1,0 +1,51 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: MarkdownViewer/Web/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+        working-directory: MarkdownViewer/Web
+
+      - name: Restore .NET dependencies
+        run: dotnet restore MarkdownViewer.sln
+
+      - name: Build frontend and solution
+        run: dotnet build MarkdownViewer.sln --configuration Release --no-restore --nologo
+
+      - name: Test
+        run: dotnet test --solution MarkdownViewer.sln --configuration Release --no-build --no-restore --nologo
+
+      - name: Publish x64
+        run: dotnet publish MarkdownViewer/MarkdownViewer.csproj --configuration Release --runtime win-x64 --self-contained true --output artifacts/win-x64
+
+      - name: Publish arm64
+        run: dotnet publish MarkdownViewer/MarkdownViewer.csproj --configuration Release --runtime win-arm64 --self-contained true --output artifacts/win-arm64
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: MarkdownViewer-windows
+          path: artifacts/
+          if-no-files-found: error
