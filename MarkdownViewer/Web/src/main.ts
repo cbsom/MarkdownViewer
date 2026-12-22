@@ -86,8 +86,9 @@ window.chrome.webview.addEventListener("message", event => {
   else request.reject(new Error(response.Error ?? "The native request failed."));
 });
 
+let requestSequence = 0;
 const request = (command: string, argument = "") => new Promise<string>((resolve, reject) => {
-  const id = crypto.randomUUID();
+  const id = `${Date.now()}-${++requestSequence}`;
   pendingRequests.set(id, { resolve, reject });
   window.chrome.webview.postMessage({ Id: id, Command: command, Argument: argument });
 });

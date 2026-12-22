@@ -19,6 +19,7 @@ namespace MarkdownViewer
         private readonly Keys[] _keysWeHandle = new Keys[] { Keys.Escape, Keys.F3, Keys.F, Keys.S };
         private const string VirtualHostName = "markdownviewer.local";
         private const string DocumentHostName = "markdown-document.local";
+        private bool _isLoadingAppShell;
         #endregion
 
         #region constructors
@@ -31,11 +32,17 @@ namespace MarkdownViewer
             this.DragEnter += this._browser_DragEnter;
             this.DragDrop += this._browser_DragDrop;
             this.Controls.Add(this._browser);
-            this.InitializeBrowserAsync();
+            this.Shown += this.frmMain_Shown;
         }
         #endregion
 
         #region event handlers
+        private async void frmMain_Shown(object sender, EventArgs e)
+        {
+            this.Shown -= this.frmMain_Shown;
+            await this.InitializeBrowserAsync();
+        }
+
         private void frmMain_FormClosing(object sender, FormClosingEventArgs e)
         {
             if (!this._pageController.CheckForChanges())
@@ -64,6 +71,7 @@ namespace MarkdownViewer
 
         private void _browser_NavigationCompleted(object sender, CoreWebView2NavigationCompletedEventArgs e)
         {
+            this._isLoadingAppShell = false;
             if (e.IsSuccess)
             {
                 this.FocusOnBrowser();
@@ -79,7 +87,8 @@ namespace MarkdownViewer
             }
 
             if (string.Equals(e.Uri, "about:blank", StringComparison.OrdinalIgnoreCase) ||
-                WebViewSecurity.IsTrustedOrigin(uri, VirtualHostName))
+                WebViewSecurity.IsTrustedOrigin(uri, VirtualHostName) ||
+                this._isLoadingAppShell && uri.Scheme.Equals("data", StringComparison.OrdinalIgnoreCase))
             {
                 return;
             }
@@ -156,7 +165,7 @@ namespace MarkdownViewer
         #endregion
 
         #region private functions
-        private async void InitializeBrowserAsync()
+        private async Task InitializeBrowserAsync()
         {
             try
             {
@@ -185,10 +194,12 @@ namespace MarkdownViewer
                     "<head>",
                     "<head>\n    <base href=\"https://" + VirtualHostName + "/\" />",
                     StringComparison.OrdinalIgnoreCase);
+                this._isLoadingAppShell = true;
                 this._browser.NavigateToString(template);
             }
             catch (Exception ex)
             {
+                this._isLoadingAppShell = false;
                 MessageBox.Show(this, "The embedded browser could not be initialized.\n\n" + ex.Message,
                     "Markdown Viewer", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
