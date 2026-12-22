@@ -1,6 +1,6 @@
 # Markdown Viewer
 
-A focused Windows desktop application for clearly previewing and editing local Markdown files.
+A clean, quick and simple Markdown viewer for Windows.
 
 ![Markdown Viewer icon](MarkdownViewer/Resources/images/Icon.png)
 
