@@ -201,6 +201,7 @@ class MarkdownViewer {
     }
 
     this.mode = "preview";
+    this.showingSideBySide = false;
     await hostController.SetBrowserState(0);
     this.updateModeButtons();
     const content = this.requireElement("divContent");
@@ -215,6 +216,8 @@ class MarkdownViewer {
       await this.editMarkdown();
     }
     document.body.classList.toggle("side-by-side", this.showingSideBySide);
+    this.updateModeButtons();
+    this.updateSideBySideButton();
     await this.renderSidePreview();
   }
 
@@ -243,12 +246,12 @@ class MarkdownViewer {
       const attribute = element instanceof HTMLImageElement ? "src" : "href";
       const source = element.getAttribute(attribute);
       if (source && !/^(?:[a-z][a-z\d+.-]*:|#|\/\/)/i.test(source)) {
-        const token = `__MARKDOWN_VIEWER_RESOURCE_${crypto.randomUUID()}__`;
+        const token = `__MARKDOWN_VIEWER_RESOURCE_${Date.now()}_${resources.length}__`;
         resources.push({ Token: token, Source: source });
         element.setAttribute(attribute, token);
       }
     });
-    const styles = `:root{color-scheme:light;font-family:Aptos,Segoe UI,sans-serif;color:#1b211e;background:#fff}body{margin:0}main{max-width:900px;margin:0 auto;padding:36px}img{max-width:100%;height:auto}pre{overflow:auto;padding:16px;background:#f0f3f0;border-left:3px solid #176b4f}code{font-family:Cascadia Mono,Consolas,monospace}table{border-collapse:collapse;width:100%}th,td{padding:8px 10px;border:1px solid #d8ded9;text-align:left}th{background:#edf2ee}blockquote{margin-left:0;padding:8px 18px;border-left:4px solid #d0a34a;background:#fff9e9}`;
+    const styles = `:root{color-scheme:light;font-family:Aptos,Segoe UI,sans-serif;color:#1b211e;background:#fff}body{margin:0}main{max-width:900px;margin:0 auto;padding:36px}img{max-width:100%;height:auto}pre{overflow:auto;padding:16px;background:#f0f1f5;border-left:3px solid #afbdff}code{font-family:Cascadia Mono,Consolas,monospace}table{border-collapse:collapse;width:100%}th,td{padding:8px 10px;border:1px solid #d8ded9;text-align:left}th{background:#eef0fb}blockquote{margin-left:0;padding:8px 18px;border-left:4px solid #596aa8;background:#f4f5fc}`;
     const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${this.escapeHtml(hostController.MarkdownFileName)}</title><style>${styles}</style></head><body><main>${exportDocument.body.innerHTML}</main></body></html>`;
     await hostController.SaveHtml(JSON.stringify({ Html: html, Resources: resources }));
   }
@@ -311,6 +314,7 @@ class MarkdownViewer {
   private bindShellEvents(): void {
     this.onClick("btnShowFormatted", () => { void this.showFormatted(); });
     this.onClick("btnEditMarkdown", () => { void this.editMarkdown(); });
+    this.onClick("btnSideBySide", () => { void this.showSideBySide(); });
     this.onClick("btnOpenMarkdown", () => { void this.openFile(); });
     this.onClick("btnWelcomeOpen", () => { void this.openFile(); });
     this.onClick("btnSaveAsHtml", () => { void this.saveAsHtml(); });
@@ -369,7 +373,14 @@ class MarkdownViewer {
     this.editor = new EditorView({ state, parent: editorParent });
     this.editor.focus();
     await this.renderSidePreview();
+    this.updateSideBySideButton();
     this.renderIcons();
+  }
+
+  private updateSideBySideButton(): void {
+    const button = document.querySelector<HTMLButtonElement>('[data-editor-action="side-by-side"]');
+    button?.classList.toggle("active", this.showingSideBySide);
+    button?.setAttribute("aria-pressed", String(this.showingSideBySide));
   }
 
   private async renderSidePreview(): Promise<void> {
@@ -492,11 +503,15 @@ class MarkdownViewer {
   private updateModeButtons(): void {
     const preview = this.requireElement<HTMLButtonElement>("btnShowFormatted");
     const edit = this.requireElement<HTMLButtonElement>("btnEditMarkdown");
+    const sideBySide = this.requireElement<HTMLButtonElement>("btnSideBySide");
     preview.classList.toggle("active", this.mode === "preview");
     preview.setAttribute("aria-pressed", String(this.mode === "preview"));
-    edit.classList.toggle("active", this.mode === "edit");
-    edit.setAttribute("aria-pressed", String(this.mode === "edit"));
+    edit.classList.toggle("active", this.mode === "edit" && !this.showingSideBySide);
+    edit.setAttribute("aria-pressed", String(this.mode === "edit" && !this.showingSideBySide));
     edit.disabled = !hostController.MarkdownFileName;
+    sideBySide.classList.toggle("active", this.mode === "edit" && this.showingSideBySide);
+    sideBySide.setAttribute("aria-pressed", String(this.mode === "edit" && this.showingSideBySide));
+    sideBySide.disabled = !hostController.MarkdownFileName;
   }
 
   private editorMarkup(): string {
