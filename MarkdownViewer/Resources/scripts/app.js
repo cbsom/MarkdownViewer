@@ -13,7 +13,13 @@ class MarkdownViewer {
         this.global = global;
         this.showingSideBySide = false;
         this.state = State_Previewing;
+        this.bindTabEvents();
         this.initialize();
+    }
+
+    bindTabEvents() {
+        $('#btnEditMarkdown').on('click', () => this.editMarkdown());
+        $('#btnShowFormatted').on('click', () => this.showFormatted());
     }
 
     initialize(isPreviewUpdate = false) {
@@ -28,7 +34,6 @@ class MarkdownViewer {
             $('#h4MdPath').html(controller.markdownFileName);
             //Load the html converted from the markdown contained in Program.MarkdownText.
             $('#divContent').html(controller.getFormatted(controller.markdownText));
-            $('#btnEditMarkdown').on('click', () => this.editMarkdown());
 
             //The html has loaded onto the page. We can now format the code sections.
             this.global.loadBrushes();
@@ -43,6 +48,10 @@ class MarkdownViewer {
     }
 
     editMarkdown() {
+        if (!controller.markdownFileName || this.state === State_Editing) {
+            return;
+        }
+
         //The MenuHandler class customizes the right-click menu according to the current state.
         controller.setBrowserState(State_Editing);
         this.state = State_Editing;
@@ -53,8 +62,8 @@ class MarkdownViewer {
         //Now that we have a textarea for it to eat, we can create the SimpleMDE component
         this.createEditor();
 
-        $('#btnEditMarkdown').addClass('active').off('click');
-        $('#btnShowFormatted').removeClass('active').one('click', () => this.showFormatted());
+        $('#btnEditMarkdown').addClass('active');
+        $('#btnShowFormatted').removeClass('active');
         $('#divMain').removeClass('container');
 
 
@@ -86,8 +95,8 @@ class MarkdownViewer {
         //We need to convert the markdown to html and load it into the page content.
         this.initialize(true);
 
-        $('#btnShowFormatted').addClass('active').off('click');
-        $('#btnEditMarkdown').removeClass('active').one('click', () => this.editMarkdown());
+        $('#btnShowFormatted').addClass('active');
+        $('#btnEditMarkdown').removeClass('active');
         $('#divMain').addClass('container');
 
         //Due to an issue with the simplemde side-by-side functionality, the body sometimes stays overflow:hidden even after the side-by-side is closed
