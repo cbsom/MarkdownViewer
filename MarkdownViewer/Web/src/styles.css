@@ -120,7 +120,8 @@ button:focus-visible, summary:focus-visible, a:focus-visible {
   border-bottom: 1px solid var(--line);
 }
 .editor-toolbar .icon-button { min-inline-size: 32px; min-block-size: 32px; color: #364139; }
-.editor-toolbar .icon-button:hover, .editor-toolbar .icon-button.active { color: var(--ink); background: var(--accent); }
+.editor-toolbar .icon-button:hover, .editor-toolbar .icon-button.active,
+.editor-toolbar .icon-button[aria-pressed="true"] { color: var(--ink); background: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-strong); }
 .toolbar-divider { inline-size: 1px; block-size: 24px; margin-inline: 6px; background: var(--line); }
 .toolbar-spacer { flex: 1; }
 .editor-layout { display: grid; grid-template-columns: minmax(0, 1fr); block-size: calc(100% - 48px); }

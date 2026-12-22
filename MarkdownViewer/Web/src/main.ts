@@ -366,6 +366,9 @@ class MarkdownViewer {
                 hostController.MarkdownText = update.state.doc.toString();
                 void this.renderSidePreview();
               }
+              if (update.docChanged || update.selectionSet) {
+                this.updateFormattingButtons();
+              }
             })
           ]
         });
@@ -374,6 +377,7 @@ class MarkdownViewer {
     this.editor.focus();
     await this.renderSidePreview();
     this.updateSideBySideButton();
+    this.updateFormattingButtons();
     this.renderIcons();
   }
 
@@ -395,28 +399,35 @@ class MarkdownViewer {
       return;
     }
 
-    const actions: Record<string, [string, string]> = {
-      bold: ["**", "**"],
-      italic: ["*", "*"],
+    if (action === "bold") {
+      this.toggleInlineMarkVariants(["**", "__"]);
+      return;
+    }
+    if (action === "italic") {
+      this.toggleInlineMarkVariants(["*", "_"]);
+      return;
+    }
+
+    const inlineActions: Record<string, [string, string]> = {
       strike: ["~~", "~~"],
       code: ["`", "`"],
       link: ["[", "](https://example.com)"],
       image: ["![", "](image.png)"]
     };
-    const selected = actions[action];
-    if (selected) {
-      this.wrapSelection(selected[0], selected[1]);
+    const inline = inlineActions[action];
+    if (inline) {
+      if (action === "link") {
+        this.toggleLink();
+      } else if (action === "image") {
+        this.wrapSelection(inline[0], inline[1]);
+      } else {
+        this.toggleInlineMark(inline[0], inline[1]);
+      }
       return;
     }
 
-    const prefix: Record<string, string> = {
-      heading: "## ",
-      quote: "> ",
-      list: "- ",
-      orderedList: "1. "
-    };
-    if (prefix[action]) {
-      this.prefixLines(prefix[action]);
+    if (action === "heading" || action === "quote" || action === "list" || action === "orderedList") {
+      this.toggleLinePrefix(action);
       return;
     }
 
@@ -429,6 +440,177 @@ class MarkdownViewer {
     } else if (action === "guide") {
       this.showGuide();
     }
+  }
+
+  private getFormattingRange(): { from: number; to: number } {
+    const editor = this.editor;
+    if (!editor) return { from: 0, to: 0 };
+    const range = editor.state.selection.main;
+    if (range.from !== range.to) {
+      return { from: range.from, to: range.to };
+    }
+
+    const position = range.head;
+    const text = editor.state.doc.toString();
+    let start = position;
+    let end = position;
+    while (start > 0 && /[^\s]/.test(text[start - 1])) start--;
+    while (end < text.length && /[^\s]/.test(text[end])) end++;
+    if (end === start) {
+      return { from: position, to: position };
+    }
+    return { from: start, to: end };
+  }
+
+  private toggleInlineMarkVariants(markers: string[]): void {
+    for (const marker of markers) {
+      if (this.toggleInlineMark(marker, marker, false)) return;
+    }
+    this.toggleInlineMark(markers[0], markers[0], true);
+  }
+
+  private toggleInlineMark(before: string, after: string, forceWrap = true): boolean {
+    const editor = this.editor;
+    if (!editor) return false;
+    const range = this.getFormattingRange();
+    const doc = editor.state.doc;
+    const text = doc.sliceString(range.from, range.to);
+
+    if (text.startsWith(before) && text.endsWith(after) && text.length >= before.length + after.length) {
+      const inner = text.slice(before.length, text.length - after.length);
+      editor.dispatch({
+        changes: { from: range.from, to: range.to, insert: inner },
+        selection: EditorSelection.range(range.from, range.from + inner.length)
+      });
+      editor.focus();
+      this.updateFormattingButtons();
+      return true;
+    }
+
+    if (doc.sliceString(Math.max(0, range.from - before.length), range.from) === before &&
+        doc.sliceString(range.to, range.to + after.length) === after) {
+      const outerFrom = range.from - before.length;
+      const outerTo = range.to + after.length;
+      editor.dispatch({
+        changes: [
+          { from: outerFrom, to: range.from, insert: "" },
+          { from: range.to, to: outerTo, insert: "" }
+        ],
+        selection: EditorSelection.range(range.from - before.length, range.to - before.length)
+      });
+      editor.focus();
+      this.updateFormattingButtons();
+      return true;
+    }
+
+    if (!forceWrap) return false;
+
+    editor.dispatch({
+      changes: { from: range.from, to: range.to, insert: before + text + after },
+      selection: EditorSelection.range(range.from + before.length, range.to + before.length)
+    });
+    editor.focus();
+    this.updateFormattingButtons();
+    return true;
+  }
+
+  private toggleLink(): void {
+    const editor = this.editor;
+    if (!editor) return;
+    const range = this.getFormattingRange();
+    const text = editor.state.doc.sliceString(range.from, range.to);
+    const match = text.match(/^\[([^\]]*)\]\([^\)]*\)$/);
+    if (match) {
+      editor.dispatch({
+        changes: { from: range.from, to: range.to, insert: match[1] },
+        selection: EditorSelection.range(range.from, range.from + match[1].length)
+      });
+    } else {
+      const expanded = Math.min(editor.state.doc.length, range.to);
+      const link = `[${text}](https://example.com)`;
+      editor.dispatch({
+        changes: { from: range.from, to: expanded, insert: link },
+        selection: EditorSelection.range(range.from + 1, range.from + 1 + text.length)
+      });
+    }
+    editor.focus();
+    this.updateFormattingButtons();
+  }
+
+  private toggleLinePrefix(action: string): void {
+    const editor = this.editor;
+    if (!editor) return;
+    const range = editor.state.selection.main;
+    const lineStart = editor.state.doc.lineAt(range.from).number;
+    const lineEnd = editor.state.doc.lineAt(range.to).number;
+    const changes: Array<{ from: number; to: number; insert: string }> = [];
+
+    for (let number = lineStart; number <= lineEnd; number++) {
+      const line = editor.state.doc.line(number);
+      const content = line.text;
+      let next = content;
+      if (action === "heading") {
+        next = /^#{1,6}\s/.test(content) ? content.replace(/^#{1,6}\s/, "") : `## ${content}`;
+      } else if (action === "quote") {
+        next = /^>\s?/.test(content) ? content.replace(/^>\s?/, "") : `> ${content}`;
+      } else if (action === "list") {
+        next = /^[-*+]\s/.test(content) ? content.replace(/^[-*+]\s/, "") : `- ${content}`;
+      } else if (action === "orderedList") {
+        next = /^\d+[.)]\s/.test(content) ? content.replace(/^\d+[.)]\s/, "") : `1. ${content}`;
+      }
+      if (next !== content) changes.push({ from: line.from, to: line.to, insert: next });
+    }
+
+    if (changes.length > 0) {
+      editor.dispatch({ changes });
+    }
+    editor.focus();
+    this.updateFormattingButtons();
+  }
+
+  private updateFormattingButtons(): void {
+    const editor = this.editor;
+    if (!editor) return;
+    const range = this.getFormattingRange();
+    const from = range.from;
+    const to = range.to;
+    const doc = editor.state.doc;
+    const text = doc.sliceString(from, to);
+    const before = doc.sliceString(Math.max(0, from - 2), from);
+    const after = doc.sliceString(to, Math.min(doc.length, to + 2));
+
+    const setPressed = (action: string, active: boolean) => {
+      const button = document.querySelector<HTMLButtonElement>(`[data-editor-action="${action}"]`);
+      button?.setAttribute("aria-pressed", String(active));
+      button?.classList.toggle("active", active);
+    };
+
+    setPressed("bold", (
+      text.startsWith("**") && text.endsWith("**") ||
+      text.startsWith("__") && text.endsWith("__") ||
+      before.endsWith("**") && after.startsWith("**") ||
+      before.endsWith("__") && after.startsWith("__")));
+    setPressed("italic", (
+      text.startsWith("*") && text.endsWith("*") && !text.startsWith("**") && !text.endsWith("**") ||
+      text.startsWith("_") && text.endsWith("_") && !text.startsWith("__") && !text.endsWith("__") ||
+      before.endsWith("*") && after.startsWith("*") && before !== "**" && after !== "**" ||
+      before.endsWith("_") && after.startsWith("_") && before !== "__" && after !== "__"));
+    setPressed("strike", text.startsWith("~~") && text.endsWith("~~") || before.endsWith("~~") && after.startsWith("~~"));
+    setPressed("code", text.startsWith("`") && text.endsWith("`") || before.endsWith("`") && after.startsWith("`"));
+
+    const line = doc.lineAt(from);
+    const lineText = line.text;
+    setPressed("heading", /^#{1,6}\s/.test(lineText));
+    setPressed("quote", /^>\s?/.test(lineText));
+    setPressed("list", /^[-*+]\s/.test(lineText));
+    setPressed("orderedList", /^\d+[.)]\s/.test(lineText));
+
+    const linkMatch = text.match(/^\[[^\]]*\]\([^\)]*\)$/);
+    setPressed("link", !!linkMatch);
+  }
+
+  private isBoldItalicAmbiguous(text: string, from: number, to: number, marker: string): boolean {
+    return text.startsWith(marker + marker) || text.endsWith(marker + marker);
   }
 
   private wrapSelection(before: string, after: string): void {
@@ -517,7 +699,7 @@ class MarkdownViewer {
   private editorMarkup(): string {
     return `
       <section class="editor-workspace" aria-label="Markdown editor">
-        <div class="editor-toolbar" aria-label="Markdown formatting">
+        <div class="editor-toolbar" role="toolbar" aria-label="Markdown formatting" aria-controls="divContent">
           ${this.editorButton("save", "save", "Save changes")}
           <span class="toolbar-divider" aria-hidden="true"></span>
           ${this.editorButton("bold", "bold", "Bold")}
@@ -544,7 +726,9 @@ class MarkdownViewer {
   }
 
   private editorButton(action: string, icon: string, label: string): string {
-    return `<button class="icon-button" type="button" data-editor-action="${action}" title="${label}" aria-label="${label}"><i data-lucide="${icon}" aria-hidden="true"></i></button>`;
+    const toggleActions = new Set(["bold", "italic", "strike", "heading", "quote", "list", "orderedList", "code", "link", "side-by-side"]);
+    const state = toggleActions.has(action) ? ` aria-pressed="false"` : "";
+    return `<button class="icon-button" type="button" data-editor-action="${action}" title="${label}" aria-label="${label}"${state}><i data-lucide="${icon}" aria-hidden="true"></i></button>`;
   }
 
   private renderIcons(): void {
