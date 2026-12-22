@@ -156,6 +156,8 @@ class MarkdownViewer {
   private documentPath = "";
   private showingSideBySide = false;
   private scrollSyncLocked = false;
+  private sharedScrollRatio = 0;
+  private viewScrollListenerBound = false;
 
   public constructor() {
     this.bindShellEvents();
@@ -183,17 +185,24 @@ class MarkdownViewer {
   }
 
   public async editMarkdown(): Promise<void> {
-    if (!hostController.MarkdownFileName || this.mode === "edit") {
+    if (!hostController.MarkdownFileName) {
       return;
     }
 
+    if (this.mode === "edit" && !this.showingSideBySide) {
+      return;
+    }
+
+    this.captureSharedScrollPosition();
     this.mode = "edit";
+    this.showingSideBySide = false;
     await hostController.SetBrowserState(1);
     this.updateModeButtons();
     await this.renderEditor();
   }
 
   public async showFormatted(): Promise<void> {
+    this.captureSharedScrollPosition();
     if (this.editor) {
       hostController.MarkdownText = this.editor.state.doc.toString();
       this.editorState = this.editor.state;
@@ -209,9 +218,12 @@ class MarkdownViewer {
     content.className = "preview-surface";
     this.setDocumentHtml(content, await hostController.GetFormatted(hostController.MarkdownText));
     document.body.classList.remove("editing", "side-by-side");
+    this.restoreSharedScrollPosition(content);
+    this.bindViewScrollSync(content);
   }
 
   public async showSideBySide(show = !this.showingSideBySide): Promise<void> {
+    this.captureSharedScrollPosition();
     this.showingSideBySide = show;
     if (this.mode !== "edit") {
       await this.editMarkdown();
@@ -220,6 +232,7 @@ class MarkdownViewer {
     this.updateModeButtons();
     this.updateSideBySideButton();
     await this.renderSidePreview();
+    this.restoreSharedScrollPosition(this.editor?.scrollDOM);
   }
 
   public openFile(): void {
@@ -389,6 +402,7 @@ class MarkdownViewer {
     this.editor.scrollDOM.setAttribute("aria-label", "Markdown source scroll area");
     this.editor.focus();
     await this.renderSidePreview();
+    this.restoreSharedScrollPosition(this.editor.scrollDOM);
     this.bindScrollSync();
     this.updateSideBySideButton();
     this.updateFormattingButtons();
@@ -408,7 +422,52 @@ class MarkdownViewer {
       preview.setAttribute("role", "region");
       preview.setAttribute("aria-label", "Formatted preview scroll area");
       this.setDocumentHtml(preview, await hostController.GetFormatted(hostController.MarkdownText));
+      this.restoreSharedScrollPosition(preview);
     }
+  }
+
+  private captureSharedScrollPosition(): void {
+    const preview = document.querySelector<HTMLElement>("#divContent.preview-surface");
+    if (preview) {
+      const range = preview.scrollHeight - preview.clientHeight;
+      if (range > 0) this.sharedScrollRatio = preview.scrollTop / range;
+      return;
+    }
+
+    if (this.editor) {
+      const scroller = this.editor.scrollDOM;
+      const range = scroller.scrollHeight - scroller.clientHeight;
+      if (range > 0) this.sharedScrollRatio = scroller.scrollTop / range;
+      return;
+    }
+
+    const sidePreview = document.querySelector<HTMLElement>("#sidePreview");
+    if (sidePreview) {
+      const range = sidePreview.scrollHeight - sidePreview.clientHeight;
+      if (range > 0) this.sharedScrollRatio = sidePreview.scrollTop / range;
+    }
+  }
+
+  private restoreSharedScrollPosition(element?: HTMLElement): void {
+    if (!element) return;
+    requestAnimationFrame(() => {
+      const range = element.scrollHeight - element.clientHeight;
+      if (range > 0) {
+        element.scrollTop = this.sharedScrollRatio * range;
+      }
+    });
+  }
+
+  private bindViewScrollSync(element: HTMLElement): void {
+    if (this.viewScrollListenerBound) return;
+    this.viewScrollListenerBound = true;
+    element.addEventListener("scroll", () => {
+      if (this.scrollSyncLocked) return;
+      const range = element.scrollHeight - element.clientHeight;
+      if (range > 0) {
+        this.sharedScrollRatio = element.scrollTop / range;
+      }
+    }, { passive: true });
   }
 
   private bindScrollSync(): void {
@@ -424,11 +483,20 @@ class MarkdownViewer {
       if (sourceRange <= 0 || targetRange <= 0) return;
       this.scrollSyncLocked = true;
       target.scrollTo({ top: (source.scrollTop / sourceRange) * targetRange, behavior: "auto" });
+      this.sharedScrollRatio = source.scrollTop / sourceRange;
       requestAnimationFrame(() => { this.scrollSyncLocked = false; });
     };
 
-    editorScroller.addEventListener("scroll", () => syncFrom(editorScroller, preview), { passive: true });
-    preview.addEventListener("scroll", () => syncFrom(preview, editorScroller), { passive: true });
+    editorScroller.addEventListener("scroll", () => {
+      const editorRange = editorScroller.scrollHeight - editorScroller.clientHeight;
+      if (editorRange > 0) this.sharedScrollRatio = editorScroller.scrollTop / editorRange;
+      syncFrom(editorScroller, preview);
+    }, { passive: true });
+    preview.addEventListener("scroll", () => {
+      const previewRange = preview.scrollHeight - preview.clientHeight;
+      if (previewRange > 0) this.sharedScrollRatio = preview.scrollTop / previewRange;
+      syncFrom(preview, editorScroller);
+    }, { passive: true });
   }
 
   private applyEditorAction(action: string): void {
