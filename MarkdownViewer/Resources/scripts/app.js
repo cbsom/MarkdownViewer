@@ -16,7 +16,14 @@ class MarkdownViewer {
         this.initialize();
     }
 
-    initialize() {
+    initialize(isPreviewUpdate = false) {
+        if (!isPreviewUpdate) {
+            if (this.simplemde && this.simplemde.isFullscreenActive()) {
+                this.simplemde.toggleFullScreen();
+            }
+            this.simplemde = null;
+            this.editorHistory = null;
+        }
         if (!!controller.markdownFileName) {
             $('#h4MdPath').html(controller.markdownFileName);
             //Load the html converted from the markdown contained in Program.MarkdownText.
@@ -66,13 +73,18 @@ class MarkdownViewer {
             //We are changing from editing to viewing: copy the contents of the editor back into the controller.
             //Note, this does not update the changes back to the physical file. Only controller.saveMarkdown() does that.
             controller.markdownText = this.simplemde.value();
+            this.editorHistory = {
+                path: controller.markdownPath,
+                text: controller.markdownText,
+                history: this.simplemde.codemirror.getHistory()
+            };
 
             if (this.simplemde.isFullscreenActive()) {
                 this.simplemde.toggleFullScreen();
             }
         }
         //We need to convert the markdown to html and load it into the page content.
-        this.initialize();
+        this.initialize(true);
 
         $('#btnShowFormatted').addClass('active').off('click');
         $('#btnEditMarkdown').removeClass('active').one('click', () => this.editMarkdown());
@@ -159,6 +171,11 @@ class MarkdownViewer {
                 title: "Markdown Guide"
             }]
         });
+        this.simplemde.codemirror.clearHistory();
+        if (this.editorHistory && this.editorHistory.path === controller.markdownPath &&
+            this.editorHistory.text === this.simplemde.value()) {
+            this.simplemde.codemirror.setHistory(this.editorHistory.history);
+        }
         this.simplemde.codemirror.on("change",
             () => controller.markdownText = this.simplemde.value());
     }

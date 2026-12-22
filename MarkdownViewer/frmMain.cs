@@ -19,13 +19,15 @@ namespace MarkdownViewer
         internal frmMain()
         {
             InitializeComponent();
+            CefSharpSettings.WcfEnabled = true;
             this._browser = new ChromiumWebBrowser("about:blank")
             {
                 Dock = DockStyle.Fill,
                 RequestHandler = new RequestHandler(),
                 MenuHandler = new MenuHandler()
             };
-            this._browser.RegisterJsObject("controller", this._pageController);
+            this._browser.JavascriptObjectRepository.Settings.LegacyBindingEnabled = true;
+            this._browser.JavascriptObjectRepository.Register("controller", this._pageController, isAsync: false);
             this.Controls.Add(this._browser);
             this._browser.LoadHtml(Program.GetHtmlTemplate(), this._baseUrl);
             this._browser.LoadingStateChanged += _browser_LoadingStateChanged;
@@ -84,7 +86,7 @@ namespace MarkdownViewer
                 this._browser.Invoke(new Action(() =>
                 {
                     this.StopFinding(false);
-                    this._browser.Find(0, this.txtFind.Text, true, false, false);
+                    this._browser.Find(this.txtFind.Text, true, false, false);
                 }));
             }
         }
@@ -125,7 +127,7 @@ namespace MarkdownViewer
             }
             this._browser.Invoke(new Action(() =>
             {
-                this._browser.Find(0, this.txtFind.Text, true, false, true);
+                this._browser.Find(this.txtFind.Text, true, false, true);
             }));
         }
         #endregion
@@ -182,7 +184,7 @@ namespace MarkdownViewer
                     if (!string.IsNullOrEmpty(this.txtFind.Text))
                     {
                         this._browser.Invoke(new Action(() =>
-                            this._browser.Find(0, this.txtFind.Text, true, false, false)));
+                            this._browser.Find(this.txtFind.Text, true, false, false)));
                         this.txtFind.SelectAll();
                     }
                 }
