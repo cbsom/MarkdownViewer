@@ -203,8 +203,8 @@ namespace MarkdownViewer
         {
             var settings = new PdfPrintSettings()
             {
-                BackgroundsEnabled = true,
-                HeaderFooterEnabled = true
+                PrintBackground = true,
+                DisplayHeaderFooter = true
             };
             var doIt = new Action(() =>
             {
