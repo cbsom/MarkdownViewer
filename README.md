@@ -1,31 +1,65 @@
-![](https://bitbucket-assetroot.s3.amazonaws.com/c/photos/2016/Dec/20/161221880-5-markdownviewer-logo_avatar.png) 
 # Markdown Viewer
 
-**A clean, quick and simple Markdown viewer for Windows.**
+A focused Windows desktop application for clearly previewing and editing local Markdown files.
 
-Preview and Edit local Markdown files.
+![Markdown Viewer icon](MarkdownViewer/Resources/images/Icon.png)
 
-The client is a very simple Windows Forms container for a [CEFSharp](https://github.com/cefsharp/CefSharp) browser component which is based on the [Chromium Embedded Framework](https://bitbucket.org/chromiumembedded/cef).
+## Architecture
 
-To format the Markdown for display, it is converted to HTML with [MarkdownSharp](https://code.google.com/archive/p/markdownsharp/), customized to properly format github style code blocks.
+- .NET 11 WinForms desktop host.
+- Microsoft Edge WebView2 for the embedded web surface.
+- TypeScript, Vite, and CodeMirror 6 for editing and side-by-side preview.
+- Markdig for CommonMark-compatible Markdown features.
+- HtmlSanitizer for safe rendered output before it reaches WebView2.
 
-The HTML is styled with [Bootstrap](http://getbootstrap.com/), and the code blocks are syntax highlighted with [SyntaxHighlighter](http://alexgorbatchev.com/SyntaxHighlighter/).
+The native host owns file access, dialogs, printing, external navigation, and file watching. The web surface has only the explicitly exposed PageController operations it needs.
 
-Markdown file editing is done using the wonderful [SimpleMDE](https://simplemde.com/).
+## Requirements
 
-### Customize Application
+For development:
 
-The application is actually a web site and it allows full customization of the GUI - including the option to change the entire page. 
+- .NET 11 SDK pinned by `global.json`.
+- Node.js 24.
+- Windows 10 version 1809 or later.
+- A current Microsoft Edge WebView2 Runtime.
 
-To customize the GUI you can either:
+Published builds are self-contained for .NET and still use the installed WebView2 Runtime.
 
-1. Edit the /Resources/HTML_TEMPLATE.html file. The styles are contained in /Resources/styles/app.css and the code is in /Resources/scripts/app.js
+## Build And Test
 
-2. Create a new template. To configure the application to use your new template, open the MarkdownViewer.exe.config file and edit the configuration/userSettings/MarkdownViewer.Properties.Settings/setting element to point to your template.
+Run the complete local workflow:
 
-#### The Client Side Javascript
+```bat
+Build.bat
+```
 
-We have that wonderfuly rare situation where we know exactly which browser the user will be using as we have the browser embedding in the application. 
+Or run the stages directly:
 
-The Chromium Embedded Framework fully supports ECMAScript 2015 (ES6). No need for Babel.
+```powershell
+npm --prefix MarkdownViewer/Web ci
+npm --prefix MarkdownViewer/Web run build
+dotnet build MarkdownViewer.sln --configuration Release
+dotnet test --solution MarkdownViewer.sln --configuration Release
+```
+
+The solution uses Microsoft.Testing.Platform with xUnit v3 tests. The focused tests cover Markdown output and sanitization of executable HTML and unsafe links.
+
+## Publish
+
+Create self-contained Windows packages:
+
+```powershell
+dotnet publish MarkdownViewer/MarkdownViewer.csproj --configuration Release --runtime win-x64 --self-contained true --output artifacts/win-x64
+dotnet publish MarkdownViewer/MarkdownViewer.csproj --configuration Release --runtime win-arm64 --self-contained true --output artifacts/win-arm64
+```
+
+GitHub Actions runs the same build, test, and publish sequence on Windows.
+
+## Customize
+
+The embedded shell is in `MarkdownViewer/Resources/HTML_TEMPLATE.html`.
+
+Frontend source lives in `MarkdownViewer/Web/src`. Vite builds that TypeScript and CSS into `MarkdownViewer/Resources/dist`, which the .NET project regenerates and copies automatically.
+
+The bundled Markdown guide is in `MarkdownViewer/Resources/MarkdownGuide.html`. Application settings can override the HTML template and guide locations through the generated user settings.
 

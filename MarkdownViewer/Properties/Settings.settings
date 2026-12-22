@@ -9,7 +9,7 @@
       <Value Profile="(Default)">{{{RESOURCES_DIRECTORY}}}\MarkdownGuide.html</Value>
     </Setting>
     <Setting Name="MarkDownGuideURL" Type="System.String" Scope="User">
-      <Value Profile="(Default)">http://nextstepwebs.github.io/simplemde-markdown-editor/markdown-guide</Value>
+      <Value Profile="(Default)">https://www.markdownguide.org/basic-syntax/</Value>
     </Setting>
   </Settings>
 </SettingsFile>

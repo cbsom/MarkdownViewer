@@ -1,6 +1,7 @@
 ﻿using System;
 using System.IO;
 using System.Reflection;
+using System.Threading;
 using System.Windows.Forms;
 
 namespace MarkdownViewer
@@ -24,15 +25,12 @@ namespace MarkdownViewer
         internal static BrowserStates BrowserState { get; set; }
 
         private static FileSystemWatcher _fileSystemWatcher;
+        private static System.Threading.Timer _fileChangeTimer;
 
         [STAThread]
         static void Main(string[] args)
         {
             Program.Log(null, "Starting MarkdownViewer.exe " + string.Join(" ", args));
-            if (args.Length > 0)
-            {
-                MarkdownPath = args[0];
-            }
             ResourcesDirectory = Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "Resources");
 
             Application.EnableVisualStyles();
@@ -40,9 +38,9 @@ namespace MarkdownViewer
 
             MainForm = new frmMain();
             BrowserState = BrowserStates.Previewing;
-            if (!string.IsNullOrEmpty(MarkdownPath))
+            var initialPath = args.Length > 0 ? args[0] : null;
+            if (!string.IsNullOrEmpty(initialPath) && Initialize(initialPath))
             {
-                Initialize(MarkdownPath);
                 SetUpFileWatcher(MarkdownPath);
             }
 
@@ -64,23 +62,24 @@ namespace MarkdownViewer
                 template = Properties.Resources.HTML_TEMPLATE;
             }
 
-            return template
-                .Replace("'{{{SYNTAX_AUTOLOADER}}}'", SyntaxBrush.GetAutoLoaderDeclarationList());
+            return template;
         }
 
         internal static bool SaveMarkdown()
         {
-            bool success = false;
-            try
+            if (string.IsNullOrEmpty(MarkdownPath))
             {
-                File.WriteAllText(MarkdownPath, MarkdownText);
-                success = true;
+                return false;
             }
-            catch (Exception ex)
+
+            if (DocumentFile.TryWriteAtomically(MarkdownPath, MarkdownText, out var exception))
             {
-                Log(MarkdownPath, "Exception saving markdown file:\n\t{0}\n\t\t{1}", ex.Message, ex.StackTrace);
+                return true;
             }
-            return success;
+
+            Log(MarkdownPath, "Exception saving markdown file:\n\t{0}\n\t\t{1}",
+                exception.Message, exception.StackTrace);
+            return false;
         }
 
         internal static void Log(string mdPath, string message, params object[] args)
@@ -96,11 +95,19 @@ namespace MarkdownViewer
 
         internal static void ChangeFile(string path)
         {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            {
+                return;
+            }
+
             var doIt = new Action(() =>
             {
-                Initialize(path);
-                SetUpFileWatcher(MarkdownPath);
-                MainForm.RunJavscript("window.markdownViewer.initialize();");
+                if (Initialize(Path.GetFullPath(path)))
+                {
+                    SetUpFileWatcher(MarkdownPath);
+                    MainForm.UpdateDocumentHostMapping();
+                    MainForm.RunJavscript("window.markdownViewer.initialize();");
+                }
             });
             if (Program.MainForm.InvokeRequired)
             {
@@ -112,26 +119,32 @@ namespace MarkdownViewer
             }
         }
 
-        private static void Initialize(string path)
+        internal static void ReloadCurrentFile()
         {
-            MarkdownPath = path;
-            try
+            if (!string.IsNullOrEmpty(MarkdownPath))
             {
-                Log(MarkdownPath, "Reading markdown file: {0}", MarkdownPath);
-                MarkdownText = File.ReadAllText(MarkdownPath);
-                MainForm.Text = MarkdownPath + " - Markdown Viewer";
+                ChangeFile(MarkdownPath);
             }
-            catch (Exception ex)
+        }
+
+        private static bool Initialize(string path)
+        {
+            Log(path, "Reading markdown file: {0}", path);
+            if (!DocumentFile.TryRead(path, out var fullPath, out var text, out var exception))
             {
-                Log(MarkdownPath, "Exception reading markdown file:\n\t{0}\n\t\t{1}", ex.Message, ex.StackTrace);
-                return;
+                Log(path, "Exception reading markdown file:\n\t{0}\n\t\t{1}",
+                    exception.Message, exception.StackTrace);
+                return false;
             }
 
-            if (string.IsNullOrWhiteSpace(MarkdownText))
+            MarkdownPath = fullPath;
+            MarkdownText = text;
+            MainForm.Text = fullPath + " - Markdown Viewer";
+            if (string.IsNullOrWhiteSpace(text))
             {
-                Program.Log(MarkdownPath, "Markdown file is empty");
-                return;
+                Log(fullPath, "Markdown file is empty");
             }
+            return true;
         }
 
         private static void SetUpFileWatcher(string mdPath)
@@ -140,25 +153,63 @@ namespace MarkdownViewer
             {
                 _fileSystemWatcher = new FileSystemWatcher()
                 {
-                    NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.DirectoryName,
+                    NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName |
+                        NotifyFilters.DirectoryName | NotifyFilters.Size,
                     IncludeSubdirectories = false
-
                 };
-                _fileSystemWatcher.Deleted += delegate (object sender, FileSystemEventArgs e)
-                {
-                    MainForm.RunJavscript("if(window.markdownViewer.fileWasDeleted) window.markdownViewer.fileWasDeleted();");
-                };
-                _fileSystemWatcher.Changed += delegate (object sender, FileSystemEventArgs e)
-                {
-                    MainForm.RunJavscript("if(window.markdownViewer.fileWasChanged) window.markdownViewer.fileWasChanged();");
-                };
+                _fileSystemWatcher.Changed += QueueFileStateCheck;
+                _fileSystemWatcher.Created += QueueFileStateCheck;
+                _fileSystemWatcher.Deleted += QueueFileStateCheck;
+                _fileSystemWatcher.Renamed += QueueFileStateCheck;
             }
 
             _fileSystemWatcher.EnableRaisingEvents = false;
             _fileSystemWatcher.Path = Path.GetDirectoryName(mdPath);
-            _fileSystemWatcher.Filter = Path.GetFileName(mdPath);
+            _fileSystemWatcher.Filter = "*";
 
             _fileSystemWatcher.EnableRaisingEvents = true;
-        }        
+        }
+
+        private static void QueueFileStateCheck(object sender, FileSystemEventArgs e)
+        {
+            var currentPathMatches = string.Equals(
+                Path.GetFullPath(e.FullPath), MarkdownPath, StringComparison.OrdinalIgnoreCase);
+            var previousPathMatches = e is RenamedEventArgs renamed &&
+                WebViewSecurity.IsWatchedRename(MarkdownPath, renamed.OldFullPath, renamed.FullPath);
+            if (!currentPathMatches && !previousPathMatches)
+            {
+                return;
+            }
+
+            _fileChangeTimer?.Dispose();
+            _fileChangeTimer = new System.Threading.Timer(CheckFileState, null, 250, Timeout.Infinite);
+        }
+
+        private static void CheckFileState(object state)
+        {
+            var path = MarkdownPath;
+            if (string.IsNullOrEmpty(path))
+            {
+                return;
+            }
+
+            if (!File.Exists(path))
+            {
+                MainForm.RunJavscript("if(window.markdownViewer.fileWasDeleted) window.markdownViewer.fileWasDeleted();");
+                return;
+            }
+
+            try
+            {
+                if (File.ReadAllText(path) != MarkdownText)
+                {
+                    MainForm.RunJavscript("if(window.markdownViewer.fileWasChanged) window.markdownViewer.fileWasChanged();");
+                }
+            }
+            catch (IOException)
+            {
+                _fileChangeTimer.Change(250, Timeout.Infinite);
+            }
+        }
     }
 }

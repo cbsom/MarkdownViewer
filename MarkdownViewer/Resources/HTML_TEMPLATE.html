@@ -1,97 +1,72 @@
 ﻿<!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>Markdown Viewer</title>
     <meta charset="utf-8" />
-    <link href="styles\bootstrap.min.css" rel="stylesheet" />
-    <link href="styles\shCore.css" rel="stylesheet" />
-    <link href="styles\shCoreDefault.css" rel="stylesheet" />
-    <link href="styles\simplemde.min.css" rel="stylesheet" />
-    <link href="styles\font-awesome.min.css" rel="stylesheet" />
-    <link href="styles\app.css" rel="stylesheet" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' https://markdownviewer.local https://markdown-document.local https: data:; style-src 'self' https://markdownviewer.local 'unsafe-inline'; script-src 'self' https://markdownviewer.local; connect-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'self' https://markdownviewer.local" />
+    <title>Markdown Viewer</title>
+    <link href="dist/app.css" rel="stylesheet" />
 </head>
 <body>
-    <!--<NAV_BAR>-->
-    <nav class="navbar navbar-inverse navbar-fixed-top noprint">
-        <div class="container-fluid">
-            <ul class="nav navbar-nav nav-tabs" id="ulNavTabs">
-                <li><a role="presentation" id="btnShowFormatted" class="active"><i class="fa fa-eye" title="Show Formatted"></i> View</a></li>
-                <li><a role="presentation" id="btnEditMarkdown"><i class="fa fa-edit" title="Edit Markdown"></i> Edit</a></li>
-            </ul>
-            <div class="navbar-text" id="h4MdPath"></div>
-            <ul class="nav navbar-nav navbar-right nav-pills">
-                <li>
-                    <a role="presentation" class="btnOpenMarkdown"><i class="fa fa-folder-open-o" title="Open Markdown File"></i></a>
-                </li>
-                <li>
-                <li class="dropdown">
-                    <a class="dropdown-toggle" data-toggle="dropdown" href="#" role="button" aria-haspopup="true" aria-expanded="false">
-                        <i class="fa fa-floppy-o"></i>
-                    </a>
-                    <ul class="dropdown-menu">
-                        <li><a id="btnSaveAsPDF">Save as PDF</a></li>
-                        <li><a id="btnSaveAsHtml">Save as HTML</a></li>
-                        <li><a id="btnSaveAsMarkdown">Save as Markdown</a></li>
-                    </ul>
-                </li>
-                <li>
-                    <a id="btnFind" role="presentation" title="Find text in file"><i class="fa fa-search"></i></a>
-                </li>
-                <li class="dropdown">
-                    <a class="dropdown-toggle" data-toggle="dropdown" href="#" role="button" aria-haspopup="true" aria-expanded="false">
-                        <i class="fa fa-gear"></i>
-                    </a>
-                    <ul class="dropdown-menu">
-                        <li><a id="btnShowDevTools">Open Dev-Tools</a></li>
-                        <li><a id="btnAbout">About Markdown Viewer</a></li>
-                    </ul>
-                </li>
-            </ul>
-        </div><!-- /.container-fluid -->
-    </nav>
-    <!--</NAV_BAR>-->
-    <img src="images\Icon.png" id="imgIcon" />
-    <div id="divMain" class="container">
-        <div class="row">
-            <div class='col-xs-12' id="divContent">
-                <p class="bg-info">
-                    <h1 class="text-muted">
-                        Welcome to the Markdown Viewer!
-                    </h1>
-                    <a role="presentation" class="btn btn-primary btnOpenMarkdown">
-                        <i class="fa fa-folder-open-o" title="Open Markdown File"></i>
-                        Open Markdown File
-                    </a>
-                    <br />
-                    <br />
-                    <i class="fa fa-file-text-o">&nbsp;</i>
-                    You can also drag a markdown file over this Window.
-                </p>
-            </div>
-        </div>
-    </div>    
-    <div id="divAlert" class="modal fade" tabindex="-1" role="dialog">
-        <div class="modal-dialog" role="document">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
-                    <h4 class="modal-title"></h4>
+    <header class="app-header noprint">
+        <nav class="mode-switch" aria-label="Document mode">
+            <button id="btnShowFormatted" class="mode-button active" type="button" aria-label="View formatted document" aria-pressed="true">
+                <i data-lucide="eye" aria-hidden="true"></i><span>View</span>
+            </button>
+            <button id="btnEditMarkdown" class="mode-button" type="button" aria-label="Edit Markdown" aria-pressed="false" disabled>
+                <i data-lucide="pencil" aria-hidden="true"></i><span>Edit</span>
+            </button>
+            <button id="btnSideBySide" class="mode-button" type="button" title="Toggle side-by-side view" aria-label="Toggle side-by-side view" aria-pressed="false" disabled>
+                <i data-lucide="columns-2" aria-hidden="true"></i>
+            </button>
+        </nav>
+        <div id="h4MdPath" class="file-name"></div>
+        <nav class="header-actions" aria-label="Document actions">
+            <button id="btnOpenMarkdown" class="icon-button" type="button" title="Open Markdown file" aria-label="Open Markdown file">
+                <i data-lucide="folder-open" aria-hidden="true"></i>
+            </button>
+            <details class="app-menu">
+                <summary class="menu-toggle" title="Save and export" aria-label="Save and export">
+                    <i data-lucide="save" aria-hidden="true"></i>
+                </summary>
+                <div class="app-menu-panel">
+                    <button id="btnSaveAsPDF" type="button"><i data-lucide="printer" aria-hidden="true"></i>Save as PDF</button>
+                    <button id="btnSaveAsHtml" type="button"><i data-lucide="file-code-2" aria-hidden="true"></i>Save as HTML</button>
+                    <button id="btnSaveAsMarkdown" type="button"><i data-lucide="file-text" aria-hidden="true"></i>Save as Markdown</button>
                 </div>
-                <div class="modal-body">
-                    <p id="divAlertMessage">One fine body&hellip;</p>
+            </details>
+            <button id="btnFind" class="icon-button" type="button" title="Find text in file" aria-label="Find text in file">
+                <i data-lucide="search" aria-hidden="true"></i>
+            </button>
+            <details class="app-menu">
+                <summary class="menu-toggle" title="Application menu" aria-label="Application menu">
+                    <i data-lucide="settings" aria-hidden="true"></i>
+                </summary>
+                <div class="app-menu-panel">
+                    <button id="btnShowDevTools" type="button">Open developer tools</button>
+                    <button id="btnAbout" type="button">About Markdown Viewer</button>
                 </div>
-                <div class="modal-footer">                    
-                    <button type="button" data-dismiss="modal" aria-label="Close" class="btn btn-primary btn-lg">Close</button>                    
-                </div>
-            </div>
-        </div>
-    </div>
-    <script src="scripts\jquery.js"></script>
-    <script src="scripts\bootstrap.min.js"></script>
-    <script src="scripts\shCore.js"></script>
-    <script src="scripts\shAutoloader.js"></script>
-    <script src="scripts\simplemde.min.js"></script>
-    <script>window.loadBrushes = function () { SyntaxHighlighter.autoloader('{{{SYNTAX_AUTOLOADER}}}'); };</script>
-    <script src="scripts\app.js"></script>
+            </details>
+        </nav>
+    </header>
+    <main id="divMain" class="workspace">
+        <div id="divContent" class="welcome-surface"></div>
+    </main>
+    <dialog id="divAlert" class="app-dialog" aria-labelledby="divAlertTitle" closedby="any">
+        <header class="dialog-header"><h1 id="divAlertTitle">Markdown Viewer</h1></header>
+        <div id="divAlertMessage" class="dialog-body"></div>
+        <form method="dialog" class="dialog-footer">
+            <button type="submit" autofocus>Close</button>
+        </form>
+    </dialog>
+    <dialog id="fileChangedDialog" class="app-dialog" aria-labelledby="fileChangedTitle">
+        <header class="dialog-header"><h1 id="fileChangedTitle">File changed on disk</h1></header>
+        <div class="dialog-body">The Markdown file was changed outside Markdown Viewer. Reloading will replace the current editor contents.</div>
+        <form method="dialog" class="dialog-footer split-actions">
+            <button id="btnKeepFile" value="keep" type="submit" autofocus>Keep current text</button>
+            <button id="btnReloadFile" value="reload" type="submit">Reload from disk</button>
+        </form>
+    </dialog>
+    <script src="dist/app.js"></script>
 </body>
 </html>
