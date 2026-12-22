@@ -28,6 +28,7 @@ namespace MarkdownViewer
         [STAThread]
         static void Main(string[] args)
         {
+            CefSharp.CefRuntime.SubscribeAnyCpuAssemblyResolver();
             Program.Log(null, "Starting MarkdownViewer.exe " + string.Join(" ", args));
             if (args.Length > 0)
             {
