@@ -16,8 +16,8 @@
             <button id="btnEditMarkdown" class="mode-button" type="button" aria-label="Edit Markdown" aria-pressed="false" disabled>
                 <i data-lucide="pencil" aria-hidden="true"></i><span>Edit</span>
             </button>
-            <button id="btnSideBySide" class="mode-button" type="button" aria-label="Toggle side-by-side view" aria-pressed="false" disabled>
-                <i data-lucide="columns-2" aria-hidden="true"></i><span>Split</span>
+            <button id="btnSideBySide" class="mode-button" type="button" title="Toggle side-by-side view" aria-label="Toggle side-by-side view" aria-pressed="false" disabled>
+                <i data-lucide="columns-2" aria-hidden="true"></i>
             </button>
         </nav>
         <div id="h4MdPath" class="file-name"></div>
@@ -52,7 +52,7 @@
     <main id="divMain" class="workspace">
         <div id="divContent" class="welcome-surface"></div>
     </main>
-    <dialog id="divAlert" class="app-dialog" aria-labelledby="divAlertTitle">
+    <dialog id="divAlert" class="app-dialog" aria-labelledby="divAlertTitle" closedby="any">
         <header class="dialog-header"><h1 id="divAlertTitle">Markdown Viewer</h1></header>
         <div id="divAlertMessage" class="dialog-body"></div>
         <form method="dialog" class="dialog-footer">

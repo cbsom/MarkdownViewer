@@ -155,6 +155,7 @@ class MarkdownViewer {
   private editorState?: EditorState;
   private documentPath = "";
   private showingSideBySide = false;
+  private scrollSyncLocked = false;
 
   public constructor() {
     this.bindShellEvents();
@@ -306,6 +307,15 @@ class MarkdownViewer {
     if (!dialog.open) {
       dialog.showModal();
     }
+    dialog.onkeydown = event => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        dialog.close();
+      }
+    };
+    dialog.onclick = () => {
+      dialog.close();
+    };
     if (selfCloseSeconds > 0) {
       window.setTimeout(() => dialog.close(), selfCloseSeconds * 1000);
     }
@@ -374,8 +384,12 @@ class MarkdownViewer {
         });
 
     this.editor = new EditorView({ state, parent: editorParent });
+    this.editor.scrollDOM.tabIndex = 0;
+    this.editor.scrollDOM.setAttribute("role", "region");
+    this.editor.scrollDOM.setAttribute("aria-label", "Markdown source scroll area");
     this.editor.focus();
     await this.renderSidePreview();
+    this.bindScrollSync();
     this.updateSideBySideButton();
     this.updateFormattingButtons();
     this.renderIcons();
@@ -390,8 +404,31 @@ class MarkdownViewer {
   private async renderSidePreview(): Promise<void> {
     const preview = document.querySelector<HTMLElement>("#sidePreview");
     if (preview) {
+      preview.tabIndex = 0;
+      preview.setAttribute("role", "region");
+      preview.setAttribute("aria-label", "Formatted preview scroll area");
       this.setDocumentHtml(preview, await hostController.GetFormatted(hostController.MarkdownText));
     }
+  }
+
+  private bindScrollSync(): void {
+    if (!this.editor) return;
+    const editorScroller = this.editor.scrollDOM;
+    const preview = document.querySelector<HTMLElement>("#sidePreview");
+    if (!preview) return;
+
+    const syncFrom = (source: HTMLElement, target: HTMLElement) => {
+      if (this.scrollSyncLocked) return;
+      const sourceRange = source.scrollHeight - source.clientHeight;
+      const targetRange = target.scrollHeight - target.clientHeight;
+      if (sourceRange <= 0 || targetRange <= 0) return;
+      this.scrollSyncLocked = true;
+      target.scrollTo({ top: (source.scrollTop / sourceRange) * targetRange, behavior: "auto" });
+      requestAnimationFrame(() => { this.scrollSyncLocked = false; });
+    };
+
+    editorScroller.addEventListener("scroll", () => syncFrom(editorScroller, preview), { passive: true });
+    preview.addEventListener("scroll", () => syncFrom(preview, editorScroller), { passive: true });
   }
 
   private applyEditorAction(action: string): void {

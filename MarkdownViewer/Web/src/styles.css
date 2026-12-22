@@ -16,7 +16,8 @@
 }
 
 * { box-sizing: border-box; }
-html, body { height: 100%; }
+html, body { height: 100%; min-height: 0; }
+html, body, #divMain, #divContent { max-height: 100%; }
 body {
   margin: 0;
   color: var(--ink);
@@ -79,7 +80,7 @@ button:focus-visible, summary:focus-visible, a:focus-visible {
 .app-menu-panel button { inline-size: 100%; display: flex; align-items: center; gap: 10px; min-block-size: 36px; padding: 7px 10px; border: 0; border-radius: 4px; background: transparent; text-align: start; cursor: pointer; }
 .app-menu-panel button:hover { background: #eef0fb; }
 
-.workspace { block-size: calc(100% - 58px); overflow: hidden; }
+.workspace { block-size: calc(100% - 58px); min-block-size: 0; overflow: hidden; }
 #divContent { block-size: 100%; }
 .preview-surface, .welcome-surface {
   overflow: auto;
@@ -124,11 +125,13 @@ button:focus-visible, summary:focus-visible, a:focus-visible {
 .editor-toolbar .icon-button[aria-pressed="true"] { color: var(--ink); background: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-strong); }
 .toolbar-divider { inline-size: 1px; block-size: 24px; margin-inline: 6px; background: var(--line); }
 .toolbar-spacer { flex: 1; }
-.editor-layout { display: grid; grid-template-columns: minmax(0, 1fr); block-size: calc(100% - 48px); }
-.editor-pane { min-inline-size: 0; background: var(--paper); }
-.cm-editor { block-size: 100%; font-family: "Cascadia Mono", Consolas, monospace; }
-.cm-scroller { overflow: auto; }
-.side-preview { display: none; overflow: auto; padding: 28px clamp(20px, 3vw, 48px); background: var(--paper); border-inline-start: 1px solid var(--line); }
+.editor-layout { display: grid; grid-template-columns: minmax(0, 1fr); block-size: calc(100% - 48px); min-block-size: 0; }
+.editor-pane { min-inline-size: 0; min-block-size: 0; block-size: 100%; overflow: hidden; background: var(--paper); }
+.cm-editor { block-size: 100%; min-block-size: 0; font-family: "Cascadia Mono", Consolas, monospace; }
+.cm-scroller { block-size: 100%; overflow: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }
+.cm-scroller::-webkit-scrollbar, .side-preview::-webkit-scrollbar, .preview-surface::-webkit-scrollbar { width: 14px; height: 14px; }
+.cm-scroller::-webkit-scrollbar-thumb, .side-preview::-webkit-scrollbar-thumb, .preview-surface::-webkit-scrollbar-thumb { background: #aeb6c2; border: 3px solid #fff; border-radius: 8px; }
+.side-preview { display: none; block-size: 100%; min-block-size: 0; overflow: auto; padding: 28px clamp(20px, 3vw, 48px); background: var(--paper); border-inline-start: 1px solid var(--line); scrollbar-gutter: stable; overscroll-behavior: contain; }
 .side-by-side .editor-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .side-by-side .side-preview { display: block; }
 .side-preview img { max-inline-size: 100%; }
